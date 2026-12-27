@@ -1,0 +1,455 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0}</style>
+<title>KVXCvis Client GUI</title>
+<meta name="claude:search" content="KVXCvis, an interactive prototype of a Minecraft client menu in a dark Liquid Glass or Matt style. Browse module cards, search and toggle them, edit settings, waypoints, configs, friends and the HUD layout.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Manrope:wght@400;500;600;700;800&display=swap">
+<style>
+/* layout: centred client window over a blurred voxel world; sidebar + 3-column card grid */
+:root{color-scheme:dark;--ac:#3b82f6;--bg:#0a0d14;--tx:#eef2fa;--mu:#8d97ab;--ln:rgba(255,255,255,.09);
+--win:rgba(16,21,33,.62);--card:rgba(255,255,255,.045);--blur:blur(26px) saturate(150%);
+--f:'Manrope',system-ui,sans-serif;--d:'Chakra Petch','Manrope',sans-serif}
+[data-skin=matt]{--win:#11141b;--card:#181c25;--ln:#262b37;--blur:none}
+html,body{height:100%}
+body{background:var(--bg);color:var(--tx);font-family:var(--f);overflow:hidden;position:relative}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+/* inside the mod: the game itself is the background */
+html.game{color-scheme:normal}html.game,.game body{background:transparent}
+.game #world,.game #close,.game #open{display:none!important}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+#world{position:fixed;inset:-30px;width:calc(100% + 60px);height:calc(100% + 60px);filter:blur(9px) brightness(.6)}
+.stage{position:absolute;inset:0;display:grid;place-items:center}
+.win{width:1040px;height:660px;display:flex;border-radius:22px;border:1px solid var(--ln);background:var(--win);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);box-shadow:0 30px 80px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08);overflow:hidden;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(var(--s,1));transition:opacity .25s,transform .3s cubic-bezier(.2,.9,.3,1.2),visibility .3s}
+.win.closed{opacity:0;visibility:hidden;transform:translate(-50%,-46%) scale(calc(var(--s,1)*.92))}
+aside{width:212px;flex:none;border-right:1px solid var(--ln);background:rgba(0,0,0,.18);display:flex;flex-direction:column;padding:16px 12px;min-height:0}
+.logo{display:flex;align-items:center;gap:10px;font:700 21px var(--d);letter-spacing:.02em;padding:0 8px 12px}
+.logo i{width:30px;height:30px;border-radius:9px;background:var(--ac);display:grid;place-items:center;font:700 16px var(--d);color:#08101f;font-style:normal;box-shadow:0 0 22px color-mix(in srgb,var(--ac) 55%,transparent)}
+.logo b{color:var(--ac)}
+nav{flex:1;overflow-y:auto;position:relative;scrollbar-width:none;min-height:0}
+nav h4{margin:10px 10px 5px;font-size:10px;letter-spacing:.16em;color:var(--mu)}
+nav button{display:flex;align-items:center;gap:10px;width:100%;padding:7px 12px;border-radius:10px;font-size:13px;font-weight:600;color:var(--mu);transition:color .2s,background .2s;position:relative;white-space:nowrap}
+nav button:hover{color:var(--tx);background:var(--card)}
+nav button.act{color:var(--tx);background:color-mix(in srgb,var(--ac) 17%,transparent)}
+nav svg{width:16px;height:16px;flex:none}
+nav button.act svg{color:var(--ac)}
+#ind{position:absolute;left:0;width:3px;height:18px;border-radius:3px;background:var(--ac);box-shadow:0 0 12px var(--ac);transition:top .3s cubic-bezier(.3,1.3,.4,1)}
+.user{display:flex;gap:10px;align-items:center;padding:10px;border-radius:13px;background:var(--card);border:1px solid var(--ln);margin-top:8px}
+.ava{width:34px;height:34px;border-radius:9px;flex:none;background:var(--ac)}
+.user b{font-size:12.5px;display:block}.user small{color:var(--mu);font-size:11px}
+main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+header{display:flex;gap:12px;align-items:center;padding:15px 18px 12px}
+h1{font:700 19px var(--d);margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+h1 small{font:600 11px var(--f);color:var(--mu);margin-left:10px}
+.in{background:rgba(0,0,0,.25);border:1px solid var(--ln);border-radius:10px;padding:8px 12px;font-size:13px;min-width:0;width:100%}
+#q{width:220px}
+.x{width:32px;height:32px;border-radius:9px;border:1px solid var(--ln);flex:none}
+#view{flex:1;overflow-y:auto;padding:2px 18px 18px;min-height:0;container-type:inline-size;animation:in .28s ease}
+@keyframes in{from{transform:translateY(8px);opacity:.3}}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@container (max-width:620px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:390px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{height:104px;border-radius:14px;border:1px solid var(--ln);background:var(--card);padding:12px;display:flex;flex-direction:column;justify-content:space-between;transition:border-color .25s,background .25s,box-shadow .25s,transform .15s;min-width:0}
+.card:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.2)}
+.card.on{border-color:color-mix(in srgb,var(--ac) 70%,transparent);background:linear-gradient(150deg,color-mix(in srgb,var(--ac) 24%,transparent),color-mix(in srgb,var(--ac) 6%,transparent));box-shadow:0 0 22px color-mix(in srgb,var(--ac) 18%,transparent)}
+.row{display:flex;align-items:center;gap:8px}
+.card b{flex:1;font-size:13.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card p{margin:0;font-size:11.5px;line-height:1.4;color:var(--mu);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.gear{color:var(--mu);width:22px;height:22px;display:grid;place-items:center;border-radius:6px;transition:transform .3s,color .2s}
+.gear:hover{color:var(--tx);transform:rotate(60deg)}
+.sw{width:34px;height:19px;border-radius:20px;background:rgba(255,255,255,.14);position:relative;flex:none;transition:background .25s}
+.sw::after{content:"";position:absolute;width:13px;height:13px;top:3px;left:3px;border-radius:50%;background:#fff;transition:left .28s cubic-bezier(.3,1.5,.5,1)}
+.sw[aria-checked=true]{background:var(--ac)}.sw[aria-checked=true]::after{left:18px}
+.empty{text-align:center;color:var(--mu);padding:50px 10px;font-size:13px}
+.panel{border:1px solid var(--ln);background:var(--card);border-radius:14px;padding:14px;margin-bottom:10px}
+.panel h3{margin:0 0 10px;font-size:10.5px;letter-spacing:.15em;color:var(--mu)}
+.btn{padding:8px 14px;border-radius:10px;border:1px solid var(--ln);background:var(--card);font-size:12.5px;font-weight:700;white-space:nowrap}
+.btn.pri{background:var(--ac);border-color:transparent;color:#08101f}
+.btn.sel{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 20%,transparent)}
+.wrap{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.item{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid var(--ln);border-radius:11px;margin-top:7px;background:var(--card);font-size:13px}
+.item .g{flex:1;min-width:0;overflow-wrap:anywhere}.item small{display:block;color:var(--mu);font-size:11px;font-variant-numeric:tabular-nums}
+.dot{width:12px;height:12px;border-radius:4px;flex:none}
+.sws{width:30px;height:30px;border-radius:9px;border:2px solid transparent}.sws.sel{border-color:#fff;box-shadow:0 0 14px currentColor}
+input[type=range]{accent-color:var(--ac);flex:1;min-width:80px}
+.note{font-size:11px;color:var(--mu);margin:8px 0 0}
+.mini{display:flex;height:170px;border-radius:14px;border:1px solid var(--ln);overflow:hidden;background:var(--win);margin:0 auto;width:300px;max-width:100%}
+.mini div.s{width:80px;border-right:1px solid var(--ln);padding:12px 8px}.mini s{display:block;height:8px;border-radius:4px;background:var(--ln);margin-bottom:8px}.mini s.a{background:var(--ac)}
+.mini div.c{flex:1;padding:10px;display:grid;grid-template-columns:1fr 1fr;gap:6px;transform-origin:top left}
+.mini div.c i{border:1px solid var(--ln);border-radius:8px;background:var(--card);height:44px}.mini div.c i.a{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 22%,transparent)}
+#modal{position:fixed;inset:0;background:rgba(3,6,12,.55);display:grid;place-items:center;z-index:5;padding:16px}
+.box{width:360px;max-width:100%;max-height:100%;overflow:auto;border-radius:18px;border:1px solid var(--ln);background:#131826;padding:18px;animation:in .22s ease}
+.box h2{font:700 18px var(--d);margin:0 0 4px}
+.f{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;font-size:12.5px;font-weight:600}
+.f .in,.f select{max-width:190px}
+select{background:#0d111b;border:1px solid var(--ln);border-radius:9px;padding:6px 8px}
+#open{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--win);border:1px solid var(--ln);white-space:nowrap}
+.hud{position:fixed;white-space:nowrap;font:700 12px var(--d);background:rgba(8,11,18,.62);border:1px solid var(--ln);border-radius:9px;padding:6px 10px;touch-action:none;user-select:none;text-shadow:0 1px 2px #000}
+.edit .hud{cursor:grab;border:1px dashed var(--ac)}
+#bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));width:max-content;max-width:calc(100% - 24px);justify-content:center;background:#131826;border:1px solid var(--ln);border-radius:14px;padding:10px;z-index:4}
+.win.narrow{flex-direction:column}
+.narrow aside{width:auto;border-right:0;border-bottom:1px solid var(--ln);padding:10px}
+.narrow .logo{padding-bottom:6px}.narrow nav{flex:none;display:flex;overflow-x:auto;gap:4px}.narrow nav button{width:auto}
+.narrow nav h4,.narrow #ind,.narrow .user{display:none}
+.narrow header{flex-wrap:wrap}.narrow #q{order:3;width:100%}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<canvas id="world" aria-hidden="true"></canvas>
+<div id="hud"></div>
+<div class="win" id="win">
+ <aside><div class="logo"><i>K</i><span>KVXC<b>vis</b></span></div><nav id="nav"></nav>
+  <div class="user"><svg class="ava" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-label="Avatar"><path fill="#101827" d="M1 1h6v2H1zM1 3h1v3H1zM6 3h1v3H6z"/><path fill="#dbe7ff" d="M2 3h4v4H2z"/><path fill="#101827" d="M2 4h1v1H2zM5 4h1v1H5zM3 6h2v1H3z"/></svg><div><b>OWNER</b><small>UID 1</small></div></div></aside>
+ <main><header><h1 id="title"></h1><input id="q" class="in" type="search" placeholder="Search modules" aria-label="Search modules" autocomplete="off"><button class="x" id="close" aria-label="Close GUI">✕</button></header><div id="view"></div></main>
+</div>
+<button class="btn" id="open" hidden>Otwórz GUI (Right Shift)</button>
+<div id="bar" class="wrap" hidden></div>
+<div id="modal" hidden></div>
+
+<script>
+/* ===== 1. MODULE DATA ===== Name|description|settings
+   Label=default/min/max/step (slider), Label?0|1 (switch), Label:A,B (list) */
+const DATA={
+Combat:`AimAssist|Gently guides your aim toward targets.|Speed=4/1/10/1;FOV=90/10/180/5;Click only?1
+AntiBot|Filters out fake player entities.|Mode:Tab list,Behaviour;Remove invisible?0
+AntiKnockback|Reduces knockback taken from hits.|Strength=80/0/100/5;Only on ground?0
+AutoClicker|Clicks repeatedly while you hold attack.|Min CPS=9/1/20/1;Max CPS=13/1/20/1
+AutoTotem|Keeps a totem in your offhand.|Health=16/1/20/1;Delay ms=50/0/500/10
+Criticals|Turns attacks into critical hits.|Mode:Jump,Packet
+Hitbox|Enlarges entity hitboxes.|Expand=0.2/0/1/0.05
+KillAura|Attacks nearby targets automatically.|Range=3.5/1/6/0.1;Priority:Distance,Health,Angle;Through walls?0
+NoMissDelay|Removes the delay after a missed swing.|Weapons only?1
+Reach|Extends your attack distance.|Distance=3.3/3/6/0.1
+TargetStrafe|Circles around your current target.|Radius=2.5/1/5/0.1;Auto jump?1
+TriggerBot|Attacks when the crosshair is on a target.|Delay ms=80/0/500/10;Cooldown check?1
+Velocity|Modifies incoming velocity.|Horizontal %=0/0/100/5;Vertical %=100/0/100/5
+WTap|Resets sprint between hits.|Delay ms=60/0/300/10`,
+Misc:`AntiAFK|Keeps you from being kicked for idling.|Interval s=30/5/300/5;Action:Jump,Rotate,Walk
+AntiCrash|Blocks packets that could crash the game.|Limit particles?1
+AutoAccept|Accepts incoming requests.|Friends only?1
+AutoCommand|Runs a command when you join.|Command:/spawn,/home,/hub
+AutoGG|Says GG when a match ends.|Message:GG,Good game,gg wp
+AutoReconnect|Rejoins after a disconnect.|Delay s=5/1/60/1
+AutoTool|Selects the right tool for the block.|Switch back?1
+BetterChat|Improves chat readability and history.|Timestamps?1;Stack duplicates?1
+ChatTranslator|Translates chat messages.|Language:Polski,English,Deutsch
+ClientSpoofer|Changes the client brand sent to servers.|Brand:vanilla,fabric,forge
+DiscordRPC|Shows your status on Discord.|Show server?0
+FakePlayer|Spawns a client-side dummy for testing.|Copy inventory?1
+FriendSystem|Highlights friends and ignores them as targets.|Notify on join?1
+InventoryHUD|Shows your inventory on screen.|Background?1;Scale=100/50/150/10
+Notifications|Shows on-screen alerts.|Duration s=3/1/10/1;Sound?1
+PacketLogger|Records network packets for debugging.|Direction:Both,Incoming,Outgoing
+PingSpoof|Delays keep-alive responses.|Delay ms=100/0/1000/10
+Spammer|Sends a chosen message on a timer.|Delay s=30/5/600/5
+StaffDetector|Warns when staff are online.|Sound?1
+TimerDisplay|Shows a session timer.|Format:mm ss,hh mm ss`,
+Render:`Ambience|Changes the world time on your screen.|Time=6000/0/24000/500
+Animations|Customizes item and hand animations.|Style:Smooth,Classic,Swipe
+Arrows|Points toward off-screen players.|Radius=60/20/200/10
+AspectRatio|Stretches the screen ratio.|Ratio:16 9,4 3,16 10,21 9
+BetterSound|Enhances hit and ambient sounds.|Volume=80/0/100/5
+BlockESP|Highlights chosen blocks.|Range=48/8/128/8;Outline?1
+BlockJump|Animates placed blocks popping in.|Speed=5/1/10/1
+BlockOverlay|Styles the targeted block outline.|Opacity=40/0/100/5
+BreakHighLight|Shows block breaking progress.|Show percent?1
+Chams|Renders players through walls.|Mode:Flat,Glow,Wireframe
+ChinaHat|Draws a cone hat above your head.|Size=50/20/100/5
+ClickEffect|Adds an effect where you click.|Effect:Ripple,Spark
+ColorGrading|Adjusts world color tones.|Saturation=100/0/200/5
+CustomSky|Replaces the sky.|Preset:Aurora,Nebula,Sunset
+DamageShockwave|Shows a shockwave when damage lands.|Radius=3/1/8/0.5
+ESP|Outlines entities.|Mode:Box,Corner,Glow;Players only?1
+EnchantmentColor|Recolors the enchantment glint.|Speed=5/1/10/1
+FOV|Sets a custom field of view.|Value=100/30/150/1
+FloorWeather|Adds weather effects on the ground.|Density=50/0/100/5
+FogColor|Recolors fog.|Distance=64/8/256/8
+FootstepFX|Leaves effects under your steps.|Effect:Dust,Rings,Stars
+FreeCam|Detaches the camera from your body.|Speed=1/0.1/5/0.1
+Fullbright|Lights up dark areas.|Gamma=10/1/15/1
+GeometryParticles|Floating geometric shapes.|Count=40/5/150/5
+GlassVapor|Adds a frosted vapor effect.|Blur=30/0/100/5
+GroundSigil|Draws a sigil around your feet.|Rotate?1
+HitBubbles|Spawns bubbles on hit.|Amount=10/1/40/1
+HitColor|Changes the damage tint.|Opacity=50/0/100/5
+HitIndicator|Shows the direction of damage.|Duration ms=600/100/2000/100
+HitParticles|Extra particles on hit.|Multiplier=2/1/10/1
+HoleESP|Marks safe holes.|Range=8/2/24/1
+ItemESP|Highlights dropped items.|Show names?1
+ItemPhysics|Makes dropped items lie naturally.|Spin?0
+ItemShader|Applies a shader to held items.|Shader:Glow,Outline,Gradient
+JumpCircle|Draws a ring when you jump.|Radius=1.5/0.5/4/0.1
+KillEffect|Plays an effect on a kill.|Effect:Lightning,Soul,Burst
+Lanterns|Floating decorative lanterns.|Count=12/1/50/1
+LogoutSpots|Marks where players logged out.|Keep minutes=10/1/60/1
+LowFire|Lowers the fire overlay.|Height=30/0/100/5
+NameTags|Improved player name tags.|Show health?1;Show armor?1;Scale=100/50/200/10
+NightMode|Darkens the world.|Darkness=50/0/100/5
+NightVision|Simulates night vision.|Strength=100/10/100/5
+NoBob|Disables view bobbing.|Keep hand bob?0
+NoCameraClip|Lets the camera pass through blocks.|Distance=4/1/12/0.5
+NoRender|Hides selected visual clutter.|Hide explosions?1;Hide totems?0
+Particles|Adds ambient particles.|Type:Snow,Stars,Hearts
+PearlESP|Predicts ender pearl landings.|Show owner?1
+Pets|Adds a cosmetic companion.|Pet:Cube,Wisp,Drone
+PlayerDrawing|Draws overlays on players.|Thickness=2/1/5/1
+PopChams|Leaves a ghost when a totem pops.|Fade s=2/0.5/5/0.5
+Shaders|Applies post-processing shaders.|Preset:Bloom,Soft,Vivid
+Skeleton|Draws player skeletons.|Thickness=1/1/4/1
+SmallShieldTotem|Shrinks held shields and totems.|Scale=60/20/100/5
+SmallTotem|Shrinks the held totem.|Scale=60/20/100/5
+SmoothCamera|Smooths camera movement.|Smoothness=40/0/100/5
+SoundESP|Visualizes where sounds come from.|Range=32/8/64/4
+StorageESP|Highlights containers.|Chests?1;Shulkers?1
+SwingAnimations|Custom weapon swing styles.|Style:Slash,Stab,Spin;Speed=10/1/20/1
+TargetESP|Marks your current target.|Style:Ring,Square,Ghost
+TextInMinecraft|Shows custom text in the game.|Size=100/50/200/10
+TotemAnimation|Customizes the totem pop animation.|Scale=50/10/100/5
+Tracers|Draws lines to players.|Width=1/1/5/1
+Trails|Leaves a trail behind you.|Length=20/5/100/5
+Trajectories|Previews projectile paths.|Show landing?1
+TunnelEsp|Highlights dug tunnels.|Range=32/8/64/4
+ViewModel|Moves and scales held items.|X=0/-2/2/0.1;Y=0/-2/2/0.1;Scale=100/50/150/5
+Weather|Overrides the weather on your screen.|Type:Clear,Rain,Snow
+Wings|Adds cosmetic wings.|Style:Angel,Dragon,Pixel
+WorldColor|Tints the world.|Intensity=40/0/100/5
+WorldTweaks|Miscellaneous world visual changes.|Clear water?1;No vignette?1`,
+Movement:`AirStuck|Freezes you in mid-air.|Max seconds=5/1/30/1
+AntiVoid|Saves you from falling into the void.|Fall distance=5/2/20/1
+AntiWeb|Reduces cobweb slowdown.|Speed %=60/0/100/5
+AutoSprint|Sprints automatically.|All directions?0
+AutoWalk|Walks forward for you.|Stop at edges?1
+Blink|Holds movement packets, then releases them.|Max ticks=20/5/100/5
+BoatFly|Lets boats fly.|Speed=1/0.1/5/0.1
+ClickTP|Teleports to the clicked block.|Max range=32/5/100/1
+FakeLag|Delays packets to simulate lag.|Delay ms=200/50/1000/50
+Flight|Enables flying.|Mode:Vanilla,Glide;Speed=1/0.1/5/0.1
+GuiMove|Move while this menu is open.|Allow jump?1
+HoleAnchor|Pulls you into safe holes.|Strength=50/10/100/5
+InventoryMove|Move while the inventory is open.|Allow sneak?0
+Jesus|Walk on water.|Mode:Solid,Bounce
+LongJump|Extends jump distance.|Boost=1.5/1/5/0.1
+NoFall|Prevents fall damage.|Mode:Packet,Catch
+NoPush|Stops entities and water pushing you.|Entities?1;Water?1
+NoSlow|Removes item-use slowdown.|Food?1;Bow?1
+PacketFly|Flies using position packets.|Speed=0.6/0.1/2/0.1
+Parkour|Jumps at block edges.|Edge offset=0.1/0/0.5/0.05
+Phase|Moves through blocks.|Mode:Clip,Sneak
+SafeWalk|Stops you walking off edges.|Only when sneaking?0
+Scaffold|Places blocks under your feet.|Tower?0;Delay ms=50/0/300/10
+SpearHelping|Assists with spear movement.|Charge ticks=10/1/40/1
+Speed|Increases movement speed.|Multiplier=1.4/1/3/0.1
+Spider|Climbs walls.|Speed=0.2/0.1/1/0.05
+Step|Steps up full blocks.|Height=1.5/1/3/0.5
+Strafe|Improves air strafing.|Strength=80/0/100/5
+Timer|Changes client tick speed.|Speed=1.2/0.1/5/0.1
+TridentBoost|Boosts riptide launches.|Power=1.5/1/4/0.1`,
+Player:`AirPlace|Places blocks in mid-air.|Range=4/1/6/0.5
+AntiBadEffects|Hides or reduces bad effects.|Blindness?1;Nausea?1
+AntiHunger|Reduces hunger drain.|Cancel sprint packet?1
+AutoArmor|Equips the best armor.|Delay ms=100/0/500/10
+AutoEat|Eats when you are hungry.|Hunger=14/1/20/1;Gapples?0
+AutoRespawn|Respawns instantly.|Delay ms=0/0/3000/100
+AutoTool|Picks the best hotbar tool.|Prefer silk touch?0
+DurabilityAlert|Warns when gear is about to break.|Threshold %=10/1/50/1
+ElytraReplace|Replaces a worn elytra.|Min durability=10/1/100/1
+ElytraSwap|Swaps elytra and chestplate.|Auto on landing?1
+FastUse|Uses items faster.|Delay ticks=1/0/4/1
+InventoryCleaner|Drops unwanted items.|Delay ms=150/0/1000/50
+MultiTask|Use items while mining.|Allow attack?1
+NoInteract|Ignores block interactions.|Chests?1;Crafting?0
+NoJumpDelay|Removes the jump cooldown.|Ticks=0/0/10/1`};
+
+const COS={Cosmetics:`Cape|A cape behind your avatar.|Style:Plain,Stripes,Pulse
+Halo|A glowing ring above your head.|Height=20/0/50/5
+Aura|Soft particles around you.|Density=40/0/100/5
+Glow Borders|Accent glow around the GUI.|Strength=40/10/100/5
+Compact Cards|Lower module cards.|Gap=6/4/14/1
+Big Titles|Larger page titles.|Size=23/20/30/1`};
+
+const MODS={};
+function parse(src){for(const [cat,txt] of Object.entries(src))MODS[cat]=txt.split('\n').map(l=>{const [n,d,s]=l.split('|');
+ return{id:cat+'.'+n,n,d,cat,set:s.split(';').map(x=>{let m;
+  if(m=x.match(/^(.+)\?([01])$/))return{l:m[1],t:'b',def:m[2]==='1'};
+  if(m=x.match(/^(.+)=(.+)$/)){const [def,min,max,step]=m[2].split('/').map(Number);return{l:m[1],t:'r',def,min,max,step}}
+  const [a,b]=x.split(':');const o=b.split(',');return{l:a,t:'s',o,def:o[0]}})}})}
+parse(DATA);parse(COS);
+const ALL=Object.values(MODS).flat(),BY=Object.fromEntries(ALL.map(m=>[m.id,m]));
+
+/* ===== 2. MINECRAFT BRIDGE (MOCK) =====
+   The UI talks to the game only through this object. A Java Edition mod (e.g. Fabric)
+   would replace these bodies with calls to its own handlers. Nothing here touches a game. */
+const Bridge={connected:false,
+ send(type,payload){ /* e.g. WebSocket or embedded-browser query: {type,payload} */ },
+ player(){return{...S.player}}  /* sample position; the mod would supply the real one */ };
+
+/* ===== 3. STATE ===== */
+const COLORS=[['Czerwony','#ef4444'],['Pomarańczowy','#f97316'],['Żółty','#eab308'],['Zielony','#22c55e'],['Turkusowy','#14b8a6'],['Jasnoniebieski','#38bdf8'],['Niebieski','#3b82f6'],['Fioletowy','#8b5cf6'],['Różowy','#ec4899'],['Biały','#f1f5f9']],DEF='#3b82f6';
+const HUDS={mark:['Watermark',2,3],list:['Module list',80,3],xyz:['Coordinates',2,90],fps:['FPS / Ping',2,12],armor:['Armor',42,82]};
+const fresh=()=>({tab:'Combat',on:{},cfg:{},binds:{},ui:{skin:'glass',color:DEF,scale:100},
+ hud:Object.fromEntries(Object.entries(HUDS).map(([k,v])=>[k,{x:v[1],y:v[2],on:true}])),
+ player:{x:0,y:64,z:0},wp:[{n:'Spawn',x:0,y:64,z:0,c:'#22c55e',v:true},{n:'Base',x:420,y:71,z:-310,c:DEF,v:true}],
+ friends:['ExampleFriend'],configs:{},market:{auto:false,refresh:5,maxSpend:10000,confirm:true,items:[{n:'Diamond',p:120}]}});
+const num=(v,d,a,b)=>Number.isFinite(+v)&&v!==''&&v!==null?Math.min(b,Math.max(a,+v)):d;
+const str=(v,n)=>typeof v==='string'?v.slice(0,n):'';
+/* validates anything loaded from storage or imported */
+function clean(r){const s=fresh();if(!r||typeof r!=='object')return s;
+ for(const m of ALL){if(r.on?.[m.id]===true)s.on[m.id]=true;if(typeof r.binds?.[m.id]==='string')s.binds[m.id]=str(r.binds[m.id],20);
+  for(const o of m.set){const v=r.cfg?.[m.id]?.[o.l];if(v===undefined)continue;
+   const ok=o.t==='b'?!!v:o.t==='r'?num(v,o.def,o.min,o.max):o.o.includes(v)?v:o.def;(s.cfg[m.id]??={})[o.l]=ok}}
+ if(Object.hasOwn(TABS,r.tab))s.tab=r.tab;
+ const u=r.ui||{};if(u.skin==='matt')s.ui.skin='matt';if(COLORS.some(c=>c[1]===u.color))s.ui.color=u.color;s.ui.scale=num(u.scale,100,60,140);
+ for(const k in HUDS){const h=r.hud?.[k];if(h)s.hud[k]={x:num(h.x,s.hud[k].x,0,95),y:num(h.y,s.hud[k].y,0,95),on:h.on!==false}}
+ for(const k of'xyz')s.player[k]=num(r.player?.[k],s.player[k],-3e7,3e7);
+ if(Array.isArray(r.wp))s.wp=r.wp.map(w=>({n:str(w?.n,32),x:num(w?.x,0,-3e7,3e7),y:num(w?.y,64,-2048,2048),z:num(w?.z,0,-3e7,3e7),c:/^#[0-9a-f]{6}$/i.test(w?.c)?w.c:DEF,v:w?.v!==false}));
+ if(Array.isArray(r.friends))s.friends=r.friends.map(f=>str(f,16)).filter(Boolean);
+ if(r.configs&&typeof r.configs==='object')s.configs=Object.fromEntries(Object.entries(r.configs));
+ const k=r.market;if(k){s.market={auto:!!k.auto,refresh:num(k.refresh,5,1,60),maxSpend:num(k.maxSpend,10000,0,1e9),confirm:k.confirm!==false,items:Array.isArray(k.items)?k.items.map(i=>({n:str(i?.n,32),p:num(i?.p,0,0,1e9)})):[]}}
+ return s}
+const KEY='kvxcvis.v1';
+const ICON={Combat:'M5 19l9-9M14 5h5v5l-3 1-3-3zM5 15l4 4',Misc:'M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z',Render:'M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6zM12 10a2 2 0 100 4 2 2 0 000-4z',Movement:'M5 6l6 6-6 6M13 6l6 6-6 6',Player:'M12 4a4 4 0 100 8 4 4 0 000-8zM5 20c1-6 13-6 14 0',Waypoints:'M12 21s-6-6-6-11a6 6 0 0112 0c0 5-6 11-6 11zM12 8v4',Cosmetics:'M12 3l2 6 6 2-6 2-2 8-2-8-6-2 6-2z','Configs & Friends':'M4 7h16M4 12h16M4 17h10','Auto Rynek':'M4 5h2l2 10h10l2-7H7M9 19h1M17 19h1','Edit GUI':'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3'};
+const TABS=ICON;
+let S;try{S=clean(JSON.parse(localStorage.getItem(KEY)))}catch{S=fresh()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
+const val=(m,o)=>S.cfg[m.id]?.[o.l]??o.def;
+
+/* ===== 4. UI ===== */
+const $=s=>document.querySelector(s),win=$('#win'),view=$('#view'),q=$('#q'),modal=$('#modal');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const hit=t=>t.toLowerCase().includes(q.value.trim().toLowerCase());
+const sw=(on,attr,label)=>`<button class="sw" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" ${attr}></button>`;
+const none='<div class="empty">No modules found</div>';
+const GEAR='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>';
+const cards=l=>l.length?`<div class="grid">${l.map(m=>`<article class="card ${S.on[m.id]?'on':''}"><div class="row"><b title="${m.n}">${m.n}</b><button class="gear" data-cfg="${m.id}" aria-label="${m.n} settings">${GEAR}</button>${sw(S.on[m.id],`data-mod="${m.id}"`,m.n)}</div><p>${m.d}</p></article>`).join('')}</div>`:none;
+
+const VIEWS={
+ Waypoints(){const p=Bridge.player(),l=S.wp.map((w,i)=>[w,i]).filter(([w])=>hit(w.n));
+  return `<div class="panel"><h3>PLAYER POSITION (SAMPLE)</h3><div class="wrap">${[...'xyz'].map(k=>`<label>${k.toUpperCase()} <input class="in" style="width:90px" type="number" data-pos="${k}" value="${p[k]}"></label>`).join('')}<button class="btn pri" data-act="wpNew">Add Waypoint</button></div></div>`+
+  (l.length?l.map(([w,i])=>`<div class="item"><span class="dot" style="background:${w.c}"></span><div class="g">${esc(w.n)}<small>X ${w.x} · Y ${w.y} · Z ${w.z} · ${Math.round(Math.hypot(w.x-p.x,w.y-p.y,w.z-p.z))} m</small></div>${sw(w.v,`data-wpv="${i}"`,'Visible: '+w.n)}<button class="btn" data-act="wpEdit" data-i="${i}">Edit</button><button class="btn" data-act="wpDel" data-i="${i}">Delete</button></div>`).join(''):`<div class="empty">${S.wp.length?'No waypoints found':'No waypoints yet. Use Add Waypoint.'}</div>`)},
+ Cosmetics(){return cards(MODS.Cosmetics.filter(m=>hit(m.n)))},
+ 'Configs & Friends'(){const c=Object.keys(S.configs).filter(hit),f=S.friends.filter(hit);
+  return `<div class="panel"><h3>CONFIGS</h3><form class="row" data-form="cfg"><input class="in" name="v" maxlength="32" placeholder="Config name" required><button class="btn pri">Save</button></form>${c.map(n=>`<div class="item"><div class="g">${esc(n)}</div><button class="btn" data-act="load" data-i="${esc(n)}">Load</button><button class="btn" data-act="cdel" data-i="${esc(n)}">Delete</button></div>`).join('')||'<p class="note">No saved configs to show.</p>'}<div class="wrap" style="margin-top:10px"><button class="btn" data-act="export">Export</button><button class="btn" data-act="import">Import</button></div></div>
+  <div class="panel"><h3>FRIENDS</h3><form class="row" data-form="friend"><input class="in" name="v" maxlength="16" pattern="[A-Za-z0-9_]{3,16}" placeholder="Minecraft nick" required><button class="btn pri">Add</button></form>${f.map(n=>`<div class="item"><div class="g">${esc(n)}</div><button class="btn" data-act="fdel" data-i="${esc(n)}">Remove</button></div>`).join('')||'<p class="note">No friends to show.</p>'}</div>`},
+ 'Auto Rynek'(){const k=S.market;
+  return `<div class="panel"><h3>SETTINGS</h3><div class="f"><span>Auto Rynek</span>${sw(k.auto,'data-mk="auto"','Auto Rynek')}</div><div class="f"><span>Confirm before buying</span>${sw(k.confirm,'data-mk="confirm"','Confirm before buying')}</div><label class="f">Refresh interval (s)<input class="in" type="number" min="1" max="60" data-mkv="refresh" value="${k.refresh}"></label><label class="f">Spending limit<input class="in" type="number" min="0" data-mkv="maxSpend" value="${k.maxSpend}"></label><p class="note">Prototype: nothing is bought or sold.</p></div>
+  <div class="panel"><h3>WATCHED ITEMS</h3><form class="row" data-form="item"><input class="in" name="v" maxlength="32" placeholder="Item" required><input class="in" name="p" type="number" min="0" placeholder="Max price" required><button class="btn pri">Add</button></form>${k.items.map((x,i)=>[x,i]).filter(([x])=>hit(x.n)).map(([x,i])=>`<div class="item"><div class="g">${esc(x.n)}<small>max ${x.p}</small></div><button class="btn" data-act="idel" data-i="${i}">Remove</button></div>`).join('')||'<p class="note">No items to show.</p>'}</div>`},
+ 'Edit GUI'(){const u=S.ui,sec=[
+  ['STYLE',`<div class="wrap">${[['glass','Liquid Glass'],['matt','Matt']].map(([k,n])=>`<button class="btn ${u.skin===k?'sel':''}" data-act="skin" data-i="${k}">${n}</button>`).join('')}</div>`],
+  ['COLOR',`<div class="wrap">${COLORS.map(([n,c])=>`<button class="sws ${u.color===c?'sel':''}" style="background:${c};color:${c}" data-act="color" data-i="${c}" title="${n}" aria-label="${n}"></button>`).join('')}<button class="btn" data-act="color" data-i="${DEF}">Domyślny</button></div>`],
+  ['SIZE',`<div class="row"><input type="range" id="size" min="60" max="140" step="5" value="${u.scale}" aria-label="GUI size"><b id="sizeV">${u.scale}%</b><button class="btn" data-act="size100">100%</button></div><p class="note">The window resizes when you release the slider. On small screens it is limited to the space available.</p>`],
+  ['PREVIEW',`<div class="mini"><div class="s"><s class="a"></s><s></s><s></s><s></s></div><div class="c" id="mini" style="transform:scale(${u.scale/140});width:100%"><i class="a"></i><i></i><i></i><i class="a"></i></div></div>`],
+  ['HUD','<button class="btn pri" data-act="hud">Edit HUD</button>']].filter(([n])=>hit(n));
+  return sec.map(([n,h])=>`<div class="panel"><h3>${n}</h3>${h}</div>`).join('')||'<div class="empty">No settings found</div>'}
+};
+
+function render(anim){const t=S.tab;
+ $('#title').innerHTML=esc(t)+(MODS[t]?`<small>${MODS[t].filter(m=>S.on[m.id]).length} / ${MODS[t].length} enabled</small>`:'');
+ const top=view.scrollTop;view.innerHTML=VIEWS[t]?VIEWS[t]():cards(MODS[t].filter(m=>hit(m.n)));
+ if(anim){view.style.animation='none';view.offsetWidth;view.style.animation='';view.scrollTop=0}else view.scrollTop=top}
+function nav(){$('#nav').innerHTML='<span id="ind"></span>'+Object.keys(TABS).map((t,i)=>(i===0?'<h4>FEATURES</h4>':i===6?'<h4>OTHER</h4>':'')+`<button data-tab="${t}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[t]}"/></svg>${t}</button>`).join('');mark()}
+function mark(){for(const b of document.querySelectorAll('[data-tab]')){const a=b.dataset.tab===S.tab;b.classList.toggle('act',a);if(a)$('#ind').style.top=b.offsetTop+(b.offsetHeight-18)/2+'px'}}
+function look(){const u=S.ui,r=document.documentElement;r.dataset.skin=u.skin;r.style.setProperty('--ac',u.color)}
+function fit(){const s=S.ui.scale/100,vw=innerWidth,vh=innerHeight,w=Math.min(1040,(vw-24)/s);
+ win.style.width=w+'px';win.style.height=Math.min(w<700?900:660,(vh-24)/s)+'px';win.style.setProperty('--s',s);win.classList.toggle('narrow',w<700);mark()}
+function open_(v){win.classList.toggle('closed',!v);$('#open').hidden=v;hud()}
+
+/* cosmetics that change the GUI itself */
+function extras(){const g=BY['Cosmetics.Glow Borders'],c=BY['Cosmetics.Compact Cards'],b=BY['Cosmetics.Big Titles'];
+ let css='';if(S.on[g.id])css+=`.win{border-color:var(--ac);box-shadow:0 0 ${val(g,g.set[0])}px var(--ac)}`;
+ if(S.on[c.id])css+=`.card{height:86px;padding:9px}.grid{gap:${val(c,c.set[0])}px}`;
+ if(S.on[b.id])css+=`h1{font-size:${val(b,b.set[0])}px}`;
+ ($('#extra')||document.body.appendChild(Object.assign(document.createElement('style'),{id:'extra'}))).textContent=css}
+
+/* ===== 5. MODALS ===== */
+let binding=null,submit=null;
+const shut=()=>{modal.hidden=true;binding=submit=null};
+function box(h){modal.innerHTML=`<div class="box" role="dialog" aria-modal="true">${h}</div>`;modal.hidden=false}
+function config(id){const m=BY[id];box(`<h2>${m.n}</h2><p class="note">${m.d}</p>${m.set.map((o,i)=>{const v=val(m,o);
+  return `<label class="f"><span>${o.l}</span>${o.t==='b'?sw(v,`data-opt="${i}"`,o.l):o.t==='r'?`<span class="row"><input type="range" data-opt="${i}" min="${o.min}" max="${o.max}" step="${o.step}" value="${v}"><output>${v}</output></span>`:`<select data-opt="${i}">${o.o.map(x=>`<option ${x===v?'selected':''}>${x}</option>`).join('')}</select>`}</label>`}).join('')}
+  <div class="f"><span>Keybind</span><button class="btn" data-act="bind">${esc(S.binds[id]||'None')}</button></div><div class="f"><button class="btn" data-act="reset">Reset</button><button class="btn pri" data-act="shut">Done</button></div>`);modal.dataset.id=id}
+function setOpt(el,v){const m=BY[modal.dataset.id],o=m.set[el.dataset.opt];(S.cfg[m.id]??={})[o.l]=v;save();extras();Bridge.send('setting',{id:m.id,key:o.l,value:v})}
+function wpForm(i){const p=Bridge.player(),w=S.wp[i]||{n:'',...p,c:S.ui.color,v:true};
+ box(`<h2>${S.wp[i]?'Edit':'Add'} Waypoint</h2><form data-form="wp"><label class="f">Name<input class="in" name="n" maxlength="32" required value="${esc(w.n)}"></label>${[...'xyz'].map(k=>`<label class="f">${k.toUpperCase()}<input class="in" type="number" step="any" name="${k}" required value="${w[k]}"></label>`).join('')}<label class="f">Color<input type="color" name="c" value="${/^#[0-9a-f]{6}$/i.test(w.c)?w.c:DEF}"></label><div class="f"><button type="button" class="btn" data-act="shut">Cancel</button><button class="btn pri">Save</button></div></form>`);modal.dataset.i=i}
+
+/* ===== 6. HUD ===== */
+let editing=false;
+function hud(){const h=$('#hud'),show=editing||win.classList.contains('closed'),p=Bridge.player();
+ h.className=editing?'edit':'';
+ if(!show){h.innerHTML='';return}
+ const text={mark:'<span style="color:var(--ac)">KVXC</span>vis · OWNER',list:ALL.filter(m=>S.on[m.id]&&m.cat!=='Cosmetics').slice(0,12).map(m=>m.n).join('<br>')||'No modules enabled',xyz:`XYZ ${p.x} / ${p.y} / ${p.z}`,fps:'144 FPS · 32 ms (sample)',armor:'Armor 100 · 98 · 97 · 100 (sample)'};
+ h.innerHTML=Object.entries(S.hud).filter(([,v])=>v.on).map(([k,v])=>`<div class="hud" data-h="${k}" style="left:${v.x}%;top:${v.y}%">${text[k]}</div>`).join('')}
+function hudBar(){const b=$('#bar');b.hidden=!editing;b.innerHTML=Object.entries(HUDS).map(([k,v])=>`<button class="btn ${S.hud[k].on?'sel':''}" data-act="htog" data-i="${k}">${v[0]}</button>`).join('')+'<button class="btn" data-act="hreset">Reset</button><button class="btn pri" data-act="hdone">Done</button>'}
+function hudMode(v){editing=v;open_(!v);$('#open').hidden=true;hudBar()}
+let drag=null;
+addEventListener('pointerdown',e=>{const el=e.target.closest('.hud');if(!editing||!el)return;const r=el.getBoundingClientRect();drag={el,dx:e.clientX-r.left,dy:e.clientY-r.top};el.setPointerCapture(e.pointerId)});
+addEventListener('pointermove',e=>{if(!drag)return;const {el}=drag,x=num((e.clientX-drag.dx)/innerWidth*100,0,0,Math.min(95,100-el.offsetWidth/innerWidth*100)),y=num((e.clientY-drag.dy)/innerHeight*100,0,0,Math.min(95,100-el.offsetHeight/innerHeight*100));
+ el.style.left=x+'%';el.style.top=y+'%';Object.assign(S.hud[el.dataset.h],{x,y})});
+addEventListener('pointerup',()=>{if(drag){drag=null;save()}});
+
+/* ===== 7. EVENTS ===== */
+function toggle(id){S.on[id]=!S.on[id];save();extras();Bridge.send('toggle',{id,on:S.on[id]});
+ const b=view.querySelector(`[data-mod="${id}"]`);if(b){b.setAttribute('aria-checked',S.on[id]);b.closest('.card').classList.toggle('on',S.on[id]);
+  const c=$('#title small');if(c&&MODS[S.tab])c.textContent=`${MODS[S.tab].filter(m=>S.on[m.id]).length} / ${MODS[S.tab].length} enabled`}hud()}
+const ACT={
+ shut, wpNew:()=>wpForm(-1), wpEdit:i=>wpForm(+i), wpDel:i=>{S.wp.splice(i,1)},
+ load:n=>{const c=clean({...S.configs[n],configs:S.configs});S={...S,on:c.on,cfg:c.cfg,binds:c.binds,ui:c.ui,hud:c.hud};look();fit();extras()},
+ cdel:n=>{delete S.configs[n]}, fdel:n=>{S.friends=S.friends.filter(f=>f!==n)}, idel:i=>{S.market.items.splice(i,1)},
+ skin:k=>{S.ui.skin=k;look()}, color:c=>{S.ui.color=c;look()}, size100:()=>{S.ui.scale=100;fit()},
+ hud:()=>hudMode(true), hdone:()=>hudMode(false), htog:k=>{S.hud[k].on=!S.hud[k].on;hud();hudBar()}, hreset:()=>{S.hud=fresh().hud;hud();hudBar()},
+ export:()=>{const {configs,...d}=S;box(`<h2>Export</h2><textarea class="in" id="io" rows="10" readonly>${esc(JSON.stringify(d))}</textarea><div class="f"><button class="btn" data-act="shut">Close</button><button class="btn pri" data-act="copy">Copy</button></div>`)},
+ import:()=>box('<h2>Import</h2><p class="note">Paste an exported config. It replaces your current settings.</p><form data-form="import"><textarea class="in" name="v" rows="10" required></textarea><p class="note" id="err"></p><div class="f"><button type="button" class="btn" data-act="shut">Cancel</button><button class="btn pri">Import</button></div></form>'),
+ copy:()=>{const t=$('#io'),b=modal.querySelector('[data-act=copy]');navigator.clipboard.writeText(t.value).then(()=>b.textContent='Copied',()=>t.select())},
+ bind:()=>{binding=modal.dataset.id;modal.querySelector('[data-act=bind]').textContent='Press a key (Esc clears)'},
+ reset:()=>{const id=modal.dataset.id;delete S.cfg[id];delete S.binds[id];extras();config(id)}
+};
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(e.target===modal)return shut();if(!t)return;const d=t.dataset;
+ if(d.tab){S.tab=d.tab;q.value='';save();mark();render(true)}
+ else if(d.mod)toggle(d.mod)
+ else if(d.cfg)config(d.cfg)
+ else if(d.opt!==undefined){const v=t.getAttribute('aria-checked')!=='true';t.setAttribute('aria-checked',v);setOpt(t,v)}
+ else if(d.wpv!==undefined){S.wp[d.wpv].v=!S.wp[d.wpv].v;save();render()}
+ else if(d.mk){S.market[d.mk]=!S.market[d.mk];save();render()}
+ else if(d.act){ACT[d.act](d.i);save();if(!['shut','wpNew','wpEdit','bind','reset','copy','export','import'].includes(d.act))render()}
+ else if(t.id==='close')open_(false)
+ else if(t.id==='open')open_(true)});
+document.addEventListener('input',e=>{const t=e.target;
+ if(t===q)render();
+ else if(t.id==='size'){$('#sizeV').textContent=t.value+'%';$('#mini').style.transform=`scale(${t.value/140})`}
+ else if(t.dataset.opt!==undefined&&t.tagName!=='BUTTON'){const v=t.type==='range'?+t.value:t.value;if(t.type==='range')t.nextElementSibling.textContent=v;setOpt(t,v)}});
+document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
+ if(t.id==='size'){S.ui.scale=+t.value;save();fit()}
+ else if(d.pos){S.player[d.pos]=num(t.value,0,-3e7,3e7);save();render()}
+ else if(d.mkv){S.market[d.mkv]=num(t.value,S.market[d.mkv],+t.min,t.max?+t.max:1e9);save();render()}});
+document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,k=f.dataset.form,d=Object.fromEntries(new FormData(f));
+ if(k==='cfg'){const n=d.v.trim();if(!n)return;const {on,cfg,binds,ui,hud}=S;S.configs={...S.configs,[n]:structuredClone({on,cfg,binds,ui,hud})}}
+ if(k==='friend'&&!S.friends.includes(d.v))S.friends.push(d.v);
+ if(k==='item')S.market.items.push({n:d.v,p:num(d.p,0,0,1e9)});
+ if(k==='wp'){const i=+modal.dataset.i,w={n:d.n,x:+d.x,y:+d.y,z:+d.z,c:d.c,v:S.wp[i]?.v??true};S.wp[i]?S.wp[i]=w:S.wp.push(w);shut()}
+ if(k==='import'){try{const r=JSON.parse(d.v);if(!r||typeof r.on!=='object')throw 0;S=clean({...r,configs:S.configs});shut();look();fit();extras()}catch{$('#err').textContent='This is not a KVXCvis config. Paste the full exported text.';return}}
+ save();render()});
+addEventListener('keydown',e=>{
+ if(binding){e.preventDefault();if(e.code==='Escape')delete S.binds[binding];else if(e.code!=='ShiftRight')S.binds[binding]=e.code;else return;save();const id=binding;binding=null;config(id);return}
+ if(e.code==='ShiftRight'){shut();editing?hudMode(false):open_(win.classList.contains('closed'));return}
+ if(e.code==='Escape'){if(!modal.hidden)shut();else if(editing)hudMode(false);else open_(false);return}
+ if(e.repeat||!win.classList.contains('closed')||editing)return;
+ for(const id in S.binds)if(S.binds[id]===e.code)toggle(id)});
+
+/* ===== 8. BLURRED VOXEL BACKGROUND ===== */
+function world(){const c=$('#world'),x=c.getContext('2d'),W=c.width=innerWidth+60,H=c.height=innerHeight+60,b=28;
+ const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#3f6fc4');g.addColorStop(.7,'#a9c9ee');x.fillStyle=g;x.fillRect(0,0,W,H);
+ const r=(a,n)=>{const v=Math.sin(a*127.1+n*311.7)*43758.5;return v-Math.floor(v)};
+ x.fillStyle='#e8f1ff';for(let i=0;i<8;i++)x.fillRect(r(i,1)*W,r(i,2)*H*.3,b*(4+i%3),b);
+ for(const [base,amp,top,soil,ph] of [[.55,3,'#5b8a72','#46685f',1],[.68,3,'#5c9b45','#76583b',4],[.82,2,'#4b8a37','#5f452f',9]])
+  for(let i=0;i*b<W;i++){const y=Math.round((H*base+Math.sin(i/5+ph)*amp*b+Math.sin(i/2.3+ph)*b)/b)*b;
+   x.fillStyle=soil;x.fillRect(i*b,y,b+1,H-y);x.fillStyle=top;x.fillRect(i*b,y,b+1,b*.6);
+   if(r(i,ph)>.9){x.fillStyle='#5a4028';x.fillRect(i*b,y-2*b,b,2*b);x.fillStyle='#2f6b32';x.fillRect((i-1)*b,y-4*b,3*b,2*b);x.fillRect(i*b,y-5*b,b,b)}}}
+
+if(location.hash==='#game')document.documentElement.classList.add('game');
+look();nav();render(true);fit();extras();world();
+addEventListener('resize',()=>{fit();world();hud()});
+document.fonts?.ready.then(mark);
+</script>

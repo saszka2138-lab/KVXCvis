@@ -1,0 +1,32 @@
+name: Build mod
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mc: "1.21.10"
+            loader: "0.17.3"
+            fabric: "0.136.0+1.21.10"
+            mcef: "0.3.1+mc1.21.10.jcef143.0.14"
+          - mc: "1.21.11"
+            loader: "0.18.4"
+            fabric: "0.141.3+1.21.11"
+            mcef: "0.3.2+mc1.21.11.jcef143.0.14"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.2.1
+      - run: gradle build -Pminecraft_version=${{ matrix.mc }} -Ploader_version=${{ matrix.loader }} -Pfabric_version=${{ matrix.fabric }} -Pmcef_version=${{ matrix.mcef }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kvxcvis-${{ matrix.mc }}
+          path: build/libs/*.jar
