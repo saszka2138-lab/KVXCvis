@@ -19,6 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: unzip -q -o "kvxcvis-mod*.zip"
+      - run: |
+          sed -i "s#^repositories {#repositories {\n    maven { url = 'https://maven.terraformersmc.com/releases/' }#" kvxcvis-mod/build.gradle
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
